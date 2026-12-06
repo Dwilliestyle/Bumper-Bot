@@ -92,11 +92,6 @@ def generate_launch_description():
         }.items()
     )
 
-    imu_driver_node = Node(
-        package="bumperbot_firmware",
-        executable="mpu6050_driver.py"
-    )
-
     localization = IncludeLaunchDescription(
         os.path.join(
             get_package_share_directory("bumperbot_localization"),
@@ -153,7 +148,6 @@ def generate_launch_description():
         laser_driver,
         controller,
         joystick,
-        imu_driver_node,
         localization,
         local_localization,
         slam,
