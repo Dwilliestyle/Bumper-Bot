@@ -31,10 +31,12 @@ class MPU_Driver(Node):
         # ROS 2 Interface
         self.imu_pub_ = self.create_publisher(Imu, "/imu/out", qos_profile=qos_profile_sensor_data)
         self.imu_msg_ = Imu()
-        self.imu_msg_.header.frame_id = "base_footprint"
+        self.imu_msg_.header.frame_id = "imu_link"
         # Unknown covariance until calibrated
+        self.imu_msg_.orientation_covariance[0] = -1.0
         self.imu_msg_.angular_velocity_covariance[0] = -1.0
         self.imu_msg_.linear_acceleration_covariance[0] = -1.0
+        
         self.frequency_ = 0.01
         self.timer_ = self.create_timer(self.frequency_, self.timerCallback)
 
@@ -42,6 +44,8 @@ class MPU_Driver(Node):
         try:
             if not self.is_connected_:
                 self.init_i2c()
+                if not self.is_connected_:
+                    return
 
             # Read Accelerometer raw value
             acc_x = self.read_raw_data(ACCEL_XOUT_H)
@@ -63,8 +67,10 @@ class MPU_Driver(Node):
 
             self.imu_msg_.header.stamp = self.get_clock().now().to_msg()
             self.imu_pub_.publish(self.imu_msg_)
+            
         except OSError:
             self.is_connected_ = False
+            self.bus_.close()
 
     def init_i2c(self):
         try:
@@ -78,6 +84,9 @@ class MPU_Driver(Node):
             self.is_connected_ = True
         except OSError:
             self.is_connected_ = False
+            if hasattr(self, "bus_"):
+                self.bus_.close()
+            
 
     def read_raw_data(self, addr):
         # Accelero and Gyro value are 16-bit
