@@ -23,8 +23,10 @@
   <depend>tf2_ros</depend>
   <depend>std_srvs</depend>
   <depend>image_geometry</depend>
+
   <exec_depend>python3-opencv</exec_depend>
   <exec_depend>std_msgs</exec_depend>
+  <exec_depend>bumperbot_mapping</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
