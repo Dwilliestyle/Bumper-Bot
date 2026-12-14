@@ -84,6 +84,8 @@ void setup() {
 
   rightMotor.SetMode(AUTOMATIC);
   leftMotor.SetMode(AUTOMATIC);
+  rightMotor.SetSampleTime(90);
+  leftMotor.SetSampleTime(90);
   Serial.begin(115200);
 
   // Init encoders
