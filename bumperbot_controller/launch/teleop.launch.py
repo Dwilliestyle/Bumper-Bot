@@ -1,8 +1,8 @@
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import LaunchConfigurationEquals
+from launch.conditions import IfCondition
+from launch.substitutions import LaunchConfiguration, EqualsSubstitution
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from ament_index_python.packages import get_package_share_directory
 import os
@@ -24,7 +24,7 @@ def generate_launch_description():
         prefix='xterm -e',
         parameters=[{'stamped': True, 'frame_id': 'base_link'}],
         remappings=[('/cmd_vel', '/bumperbot_controller/cmd_vel')],
-        condition=LaunchConfigurationEquals('mode', 'keyboard')
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration('mode'), 'keyboard'))
     )
 
     joystick_launch = IncludeLaunchDescription(
@@ -35,7 +35,7 @@ def generate_launch_description():
                 'joystick_teleop.launch.py'
             )
         ),
-        condition=LaunchConfigurationEquals('mode', 'joystick')
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration('mode'), 'joystick'))
     )
 
     return LaunchDescription([
