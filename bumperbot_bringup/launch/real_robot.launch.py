@@ -108,6 +108,7 @@ def generate_launch_description():
             "launch",
             "local_localization.launch.py"
         ),
+        launch_arguments={"use_sim_time": "False"}.items(),
     )
 
     slam = IncludeLaunchDescription(
