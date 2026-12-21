@@ -80,8 +80,8 @@ class StereoVision(Node):
 
             fx = left_info_msg.k[0]
             cx = left_info_msg.k[2]
-            fy = left_info_msg.k[4]
-            cy = left_info_msg.k[5]
+            fy = left_info_msg.k[5]
+            cy = left_info_msg.k[6]
             
             baseline = 0.06 
             mask = (disparity > 10.0) & (disparity < 96.0)
