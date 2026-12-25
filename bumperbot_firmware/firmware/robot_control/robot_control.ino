@@ -44,27 +44,40 @@ double left_wheel_meas_vel = 0.0;     // rad/s
 double right_wheel_cmd = 0.0;             // 0-255
 double left_wheel_cmd = 0.0;              // 0-255
 // Tuning
-double Kp_r = 11.5;
+double Kp_r = 3.0;
 double Ki_r = 7.5;
-double Kd_r = 0.1;
-double Kp_l = 12.8;
+double Kd_r = 0.0;
+double Kp_l = 3.0;
 double Ki_l = 8.3;
-double Kd_l = 0.1;
+double Kd_l = 0.0;
 // Controller
 PID rightMotor(&right_wheel_meas_vel, &right_wheel_cmd, &right_wheel_cmd_vel, Kp_r, Ki_r, Kd_r, DIRECT);
 PID leftMotor(&left_wheel_meas_vel, &left_wheel_cmd, &left_wheel_cmd_vel, Kp_l, Ki_l, Kd_l, DIRECT);
 
-// Deadband compensation
-// Lowest PWM at which each wheel reliably starts turning (measure with
-// motor_deadband_test.ino, then add ~5 for margin). Any nonzero PID output
-// is mapped into MIN_PWM..255 so small commands still move the wheel.
-const int MIN_PWM_RIGHT = 45;
-const int MIN_PWM_LEFT  = 45;
+/// Feedforward: speed (rad/s) reached at PWM 15, 30, 45 ... 255.
+// Measured on Rubibot with the wheels lifted.
+const int FF_N = 17;
+const double FF_SPEED[FF_N] = {
+   0.00,  1.59,  6.57,  9.67, 11.79, 13.26, 14.30, 15.05, 15.61,
+  16.05, 16.39, 16.69, 16.92, 17.14, 17.30, 17.45, 17.84
+};
 
-int pidToPwm(double pid_out, int min_pwm)
+double feedforward(double target)
 {
-  if(pid_out < 1.0) return 0;  // PID asked for (almost) nothing: coast
-  return min_pwm + (int)(pid_out * (255 - min_pwm) / 255.0);
+  if (target <= 0.0) return 0.0;
+  for (int i = 1; i < FF_N; i++) {
+    if (target <= FF_SPEED[i]) {
+      double frac = (target - FF_SPEED[i - 1]) / (FF_SPEED[i] - FF_SPEED[i - 1]);
+      return 15.0 * i + 15.0 * frac;
+    }
+  }
+  return 255.0;
+}
+
+int wheelPwm(double target, double pid_out)
+{
+  if (target == 0.0) return 0;
+  return (int)constrain(feedforward(target) + pid_out, 0.0, 255.0);
 }
 
 void setup() {
@@ -86,6 +99,8 @@ void setup() {
   leftMotor.SetMode(AUTOMATIC);
   rightMotor.SetSampleTime(90);
   leftMotor.SetSampleTime(90);
+  rightMotor.SetOutputLimits(-255, 255);
+  leftMotor.SetOutputLimits(-255, 255);
   Serial.begin(115200);
 
   // Init encoders
@@ -231,8 +246,8 @@ void loop() {
     right_encoder_dir = 0;
     left_encoder_dir = 0;
 
-    analogWrite(L298N_enA, pidToPwm(right_wheel_cmd, MIN_PWM_RIGHT));
-    analogWrite(L298N_enB, pidToPwm(left_wheel_cmd, MIN_PWM_LEFT));
+    analogWrite(L298N_enA, wheelPwm(right_wheel_cmd_vel, right_wheel_cmd));
+    analogWrite(L298N_enB, wheelPwm(left_wheel_cmd_vel, left_wheel_cmd));
   }
 }
 
