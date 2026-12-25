@@ -74,10 +74,15 @@ double feedforward(double target)
   return 255.0;
 }
 
-int wheelPwm(double target, double pid_out)
+// Minimum PWM while a wheel is commanded to move but isn't turning yet
+const int KICK_PWM = 60;
+
+int wheelPwm(double target, double measured, double pid_out)
 {
   if (target == 0.0) return 0;
-  return (int)constrain(feedforward(target) + pid_out, 0.0, 255.0);
+  double pwm = feedforward(target) + pid_out;
+  if (measured == 0.0 && pwm < KICK_PWM) pwm = KICK_PWM;
+  return (int)constrain(pwm, 0.0, 255.0);
 }
 
 void setup() {
@@ -246,8 +251,8 @@ void loop() {
     right_encoder_dir = 0;
     left_encoder_dir = 0;
 
-    analogWrite(L298N_enA, wheelPwm(right_wheel_cmd_vel, right_wheel_cmd));
-    analogWrite(L298N_enB, wheelPwm(left_wheel_cmd_vel, left_wheel_cmd));
+    analogWrite(L298N_enA, wheelPwm(right_wheel_cmd_vel, right_wheel_meas_vel, right_wheel_cmd));
+    analogWrite(L298N_enB, wheelPwm(left_wheel_cmd_vel, left_wheel_meas_vel, left_wheel_cmd));
   }
 }
 
