@@ -15,9 +15,7 @@
 #define left_encoder_phaseB 5
 
 // Encoders
-volatile unsigned int right_encoder_counter = 0;
-volatile unsigned int left_encoder_counter = 0;
-volatile int right_encoder_dir = 0;  // direction votes, one per pulse
+volatile int right_encoder_dir = 0;  // net pulses, + is forward
 volatile int left_encoder_dir = 0;
 String right_wheel_sign = "p";  // 'p' = positive, 'n' = negative
 String left_wheel_sign = "p";  // 'p' = positive, 'n' = negative
@@ -74,15 +72,56 @@ double feedforward(double target)
   return 255.0;
 }
 
-// Minimum PWM while a wheel is commanded to move but isn't turning yet
-const int KICK_PWM = 60;
+// Lowest PWM used while a wheel is turning. Below this it stalls on the floor.
+const double MIN_RUN_PWM = 35.0;
+// Kick for a stuck wheel: starts here and grows every 100 ms until it moves
+const double KICK_START = 60.0;
+const double KICK_STEP = 15.0;
+const double KICK_MAX = 160.0;
+// A wheel counts as stuck below this fraction of its commanded speed
+const double STUCK_FRACTION = 0.3;
 
-int wheelPwm(double target, double measured, double pid_out)
+double right_kick = 0.0;
+double left_kick = 0.0;
+bool right_was_forward = true;
+bool left_was_forward = true;
+
+// Clear the PID so nothing from the previous move carries over
+void resetPID(PID &pid, double &out)
 {
-  if (target == 0.0) return 0;
-  double pwm = feedforward(target) + pid_out;
-  if (measured == 0.0 && pwm < KICK_PWM) pwm = KICK_PWM;
-  return (int)constrain(pwm, 0.0, 255.0);
+  pid.SetMode(MANUAL);
+  out = 0.0;
+}
+
+// Work out the PWM for one wheel. Runs once per 100 ms window.
+int wheelPwm(PID &pid, double target, double measured, double &pid_out,
+             double &kick, bool forward, bool &was_forward)
+{
+  // Stopped, or just changed direction: start fresh
+  if (target == 0.0 || forward != was_forward)
+  {
+    resetPID(pid, pid_out);
+    kick = 0.0;
+    was_forward = forward;
+    if (target == 0.0) return 0;
+  }
+
+  double ff = feedforward(target);
+
+  // Stuck: push harder each window, and pause the PID so it can't wind up
+  if (measured < STUCK_FRACTION * target)
+  {
+    pid.SetMode(MANUAL);
+    if (pid_out < 0.0) pid_out = 0.0;
+    kick = (kick == 0.0) ? KICK_START : min(kick + KICK_STEP, KICK_MAX);
+    return (int)constrain(max(ff, kick), 0.0, 255.0);
+  }
+
+  // Turning: feedforward plus PID
+  kick = 0.0;
+  pid.SetMode(AUTOMATIC);
+  pid.Compute();
+  return (int)constrain(ff + pid_out, MIN_RUN_PWM, 255.0);
 }
 
 void setup() {
@@ -208,51 +247,38 @@ void loop() {
   unsigned long current_millis = millis();
   if(current_millis - last_millis >= interval)
   {
-      right_wheel_meas_vel = (10 * right_encoder_counter * (60.0/621.0)) * 0.10472;
-  left_wheel_meas_vel  = (10 * left_encoder_counter  * (60.0/621.0)) * 0.10472;
-
-    // Zero command: switch the PID to MANUAL and stop the wheel.
-    // Switching back to AUTOMATIC re-initializes the PID from 0, so no
-    // leftover integral (windup) causes a jerk when the wheel starts again.
-    if(right_wheel_cmd_vel == 0.0)
-    {
-      rightMotor.SetMode(MANUAL);
-      right_wheel_cmd = 0.0;
-    }
-    else
-    {
-      rightMotor.SetMode(AUTOMATIC);
-      rightMotor.Compute();
-    }
-    if(left_wheel_cmd_vel == 0.0)
-    {
-      leftMotor.SetMode(MANUAL);
-      left_wheel_cmd = 0.0;
-    }
-    else
-    {
-      leftMotor.SetMode(AUTOMATIC);
-      leftMotor.Compute();
-    }
-
-    // Direction = majority vote of the pulses in this window.
-    // If there were no pulses, keep the previous sign.
-    if(right_encoder_dir > 0) right_wheel_sign = "p";
-    else if(right_encoder_dir < 0) right_wheel_sign = "n";
-    if(left_encoder_dir > 0) left_wheel_sign = "p";
-    else if(left_encoder_dir < 0) left_wheel_sign = "n";
-
-    // SWAP: report physical wheels under the names ROS expects
-    String encoder_read = "r" + left_wheel_sign + String(left_wheel_meas_vel) + ",l" + right_wheel_sign + String(right_wheel_meas_vel) + ",";
-    Serial.println(encoder_read);
-    last_millis = current_millis;
-    right_encoder_counter = 0;
-    left_encoder_counter = 0;
+    // Copy and clear the counts together so no pulse is lost
+    noInterrupts();
+    int right_dir = right_encoder_dir;
+    int left_dir = left_encoder_dir;
     right_encoder_dir = 0;
     left_encoder_dir = 0;
+    interrupts();
 
-    analogWrite(L298N_enA, wheelPwm(right_wheel_cmd_vel, right_wheel_meas_vel, right_wheel_cmd));
-    analogWrite(L298N_enB, wheelPwm(left_wheel_cmd_vel, left_wheel_meas_vel, left_wheel_cmd));
+    // Net pulses, so a wheel that is only jittering reads as about zero
+    double right_vel = (10 * right_dir * (60.0/621.0)) * 0.10472;
+    double left_vel  = (10 * left_dir  * (60.0/621.0)) * 0.10472;
+
+    // Speed in the commanded direction, for the PID (negative = wrong way)
+    right_wheel_meas_vel = is_right_wheel_forward ? right_vel : -right_vel;
+    left_wheel_meas_vel  = is_left_wheel_forward  ? left_vel  : -left_vel;
+
+    // Direction = sign of the net pulses in this window.
+    // If there were no pulses, keep the previous sign.
+    if(right_dir > 0) right_wheel_sign = "p";
+    else if(right_dir < 0) right_wheel_sign = "n";
+    if(left_dir > 0) left_wheel_sign = "p";
+    else if(left_dir < 0) left_wheel_sign = "n";
+
+    // SWAP: report physical wheels under the names ROS expects
+    String encoder_read = "r" + left_wheel_sign + String(fabs(left_vel)) + ",l" + right_wheel_sign + String(fabs(right_vel)) + ",";
+    Serial.println(encoder_read);
+    last_millis = current_millis;
+
+    analogWrite(L298N_enA, wheelPwm(rightMotor, right_wheel_cmd_vel, right_wheel_meas_vel, right_wheel_cmd,
+                                  right_kick, is_right_wheel_forward, right_was_forward));
+    analogWrite(L298N_enB, wheelPwm(leftMotor, left_wheel_cmd_vel, left_wheel_meas_vel, left_wheel_cmd,
+                                  left_kick, is_left_wheel_forward, left_was_forward));
   }
 }
 
@@ -267,7 +293,6 @@ void rightEncoderCallback()
   {
     right_encoder_dir--;
   }
-  right_encoder_counter++;
 }
 
 // New pulse from Left Wheel Encoder
@@ -281,5 +306,4 @@ void leftEncoderCallback()
   {
     left_encoder_dir++;
   }
-  left_encoder_counter++;
 }
