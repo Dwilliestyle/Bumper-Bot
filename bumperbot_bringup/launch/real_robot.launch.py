@@ -23,6 +23,15 @@ def generate_launch_description():
         description="Map with the stereo camera (RTAB-Map)"
     )
 
+    use_camera_arg = DeclareLaunchArgument(
+        "use_camera", default_value="true",
+        description="Start the stereo camera"
+    )
+    use_ekf_arg = DeclareLaunchArgument(
+        "use_ekf", default_value="true",
+        description="Start the EKF and IMU republisher"
+    )
+
     # True only when NEITHER kind of SLAM is running -> use the saved map + AMCL.
     # Only one node may publish map -> odom, so localization and both SLAMs
     # must never run together.
@@ -54,6 +63,7 @@ def generate_launch_description():
             "launch",
             "stereo_camera.launch.py"
         ),
+        condition=IfCondition(LaunchConfiguration("use_camera")),
     )
 
     laser_driver = Node(
@@ -109,6 +119,7 @@ def generate_launch_description():
             "local_localization.launch.py"
         ),
         launch_arguments={"use_sim_time": "False"}.items(),
+        condition=IfCondition(LaunchConfiguration("use_ekf")),
     )
 
     slam = IncludeLaunchDescription(
@@ -165,5 +176,7 @@ def generate_launch_description():
         slam,
         visual_slam,
         navigation,
-        odom_link
+        odom_link,
+        use_camera_arg,
+        use_ekf_arg,
     ])
