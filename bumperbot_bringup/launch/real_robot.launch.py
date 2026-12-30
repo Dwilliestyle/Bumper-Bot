@@ -1,7 +1,7 @@
 import os
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from ament_index_python.packages import get_package_share_directory
@@ -141,6 +141,17 @@ def generate_launch_description():
         launch_arguments={"use_sim_time": "False"}.items(),
     )
 
+    # Wheel odometry publishes wheel_odom -> base_footprint, but AMCL and Nav2
+    # need odom. Join them, except when stereo SLAM publishes odom itself.
+
+    odom_link = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="odom_to_wheel_odom",
+        arguments=["--frame-id", "odom", "--child-frame-id", "wheel_odom"],
+        condition=UnlessCondition(visual_slam_only),
+    )
+
     return LaunchDescription([
         use_slam_arg,
         use_visual_slam_arg,
@@ -153,5 +164,6 @@ def generate_launch_description():
         local_localization,
         slam,
         visual_slam,
-        navigation
+        navigation,
+        odom_link
     ])
