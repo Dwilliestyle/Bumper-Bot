@@ -64,8 +64,8 @@ bumperbot_controller:
         max_velocity           : 1.7  # rad/s
         min_velocity           : -1.7  # rad/s
         has_acceleration_limits: true
-        max_acceleration       : 1.5  # rad/s^2
-        min_acceleration       : -1.5   # rad/s^2
+        max_acceleration       : 3.0  # rad/s^2
+        min_acceleration       : -3.0   # rad/s^2
         has_jerk_limits        : false
         
 
