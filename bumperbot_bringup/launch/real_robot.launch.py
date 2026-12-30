@@ -24,11 +24,11 @@ def generate_launch_description():
     )
 
     use_camera_arg = DeclareLaunchArgument(
-        "use_camera", default_value="true",
+        "use_camera", default_value="false",
         description="Start the stereo camera"
     )
     use_ekf_arg = DeclareLaunchArgument(
-        "use_ekf", default_value="true",
+        "use_ekf", default_value="false",
         description="Start the EKF and IMU republisher"
     )
 
