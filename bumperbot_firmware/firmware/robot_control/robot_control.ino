@@ -19,6 +19,10 @@ volatile int right_encoder_dir = 0;  // net pulses, + is forward
 volatile int left_encoder_dir = 0;
 String right_wheel_sign = "p";  // 'p' = positive, 'n' = negative
 String left_wheel_sign = "p";  // 'p' = positive, 'n' = negative
+volatile bool right_last_a = LOW;     // last phase A level seen
+volatile bool left_last_a = LOW;
+// 621 pulses per wheel turn, counted on both edges
+const double TICKS_PER_REV = 1242.0;
 unsigned long last_millis = 0;
 const unsigned long interval = 100;
 
@@ -148,11 +152,15 @@ void setup() {
   Serial.begin(115200);
 
   // Init encoders
+  pinMode(right_encoder_phaseA, INPUT);
+  pinMode(left_encoder_phaseA, INPUT);
   pinMode(right_encoder_phaseB, INPUT);
   pinMode(left_encoder_phaseB, INPUT);
+  right_last_a = digitalRead(right_encoder_phaseA);
+  left_last_a = digitalRead(left_encoder_phaseA);
   // Set Callback for Wheel Encoders Pulse
-  attachInterrupt(digitalPinToInterrupt(right_encoder_phaseA), rightEncoderCallback, RISING);
-  attachInterrupt(digitalPinToInterrupt(left_encoder_phaseA), leftEncoderCallback, RISING);
+  attachInterrupt(digitalPinToInterrupt(right_encoder_phaseA), rightEncoderCallback, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(left_encoder_phaseA), leftEncoderCallback, CHANGE);
 }
 
 void loop() {
@@ -256,8 +264,8 @@ void loop() {
     interrupts();
 
     // Net pulses, so a wheel that is only jittering reads as about zero
-    double right_vel = (10 * right_dir * (60.0/621.0)) * 0.10472;
-    double left_vel  = (10 * left_dir  * (60.0/621.0)) * 0.10472;
+    double right_vel = (10 * right_dir * (60.0/TICKS_PER_REV)) * 0.10472;
+    double left_vel  = (10 * left_dir  * (60.0/TICKS_PER_REV)) * 0.10472;
 
     // Speed in the commanded direction, for the PID (negative = wrong way)
     right_wheel_meas_vel = is_right_wheel_forward ? right_vel : -right_vel;
@@ -282,28 +290,24 @@ void loop() {
   }
 }
 
-// New pulse from Right Wheel Encoder
+// Both encoder callbacks run on every phase A edge, up and down.
+// A wheel resting on an edge flickers up and down, so its counts cancel out.
 void rightEncoderCallback()
 {
-  if(digitalRead(right_encoder_phaseB) == HIGH)
-  {
-    right_encoder_dir++;
-  }
-  else
-  {
-    right_encoder_dir--;
-  }
+  bool a = digitalRead(right_encoder_phaseA);
+  if(a == right_last_a) return;  // glitch already over, nothing changed
+  right_last_a = a;
+
+  if(a == digitalRead(right_encoder_phaseB)) right_encoder_dir++;
+  else right_encoder_dir--;
 }
 
-// New pulse from Left Wheel Encoder
 void leftEncoderCallback()
 {
-  if(digitalRead(left_encoder_phaseB) == HIGH)
-  {
-    left_encoder_dir--;
-  }
-  else
-  {
-    left_encoder_dir++;
-  }
+  bool a = digitalRead(left_encoder_phaseA);
+  if(a == left_last_a) return;  // glitch already over, nothing changed
+  left_last_a = a;
+
+  if(a == digitalRead(left_encoder_phaseB)) left_encoder_dir--;
+  else left_encoder_dir++;
 }
