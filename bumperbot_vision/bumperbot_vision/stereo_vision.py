@@ -6,7 +6,7 @@ from cv_bridge import CvBridge
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Image, CameraInfo, PointCloud2, PointField
+from sensor_msgs.msg import Image, CameraInfo, PointField
 import sensor_msgs_py.point_cloud2 as pc2
 
 import message_filters
@@ -80,8 +80,8 @@ class StereoVision(Node):
 
             fx = left_info_msg.k[0]
             cx = left_info_msg.k[2]
-            fy = left_info_msg.k[5]
-            cy = left_info_msg.k[6]
+            fy = left_info_msg.k[4]
+            cy = left_info_msg.k[5]
             
             baseline = 0.06 
             mask = (disparity > 10.0) & (disparity < 96.0)

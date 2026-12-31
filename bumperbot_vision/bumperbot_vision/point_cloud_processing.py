@@ -43,12 +43,14 @@ class PointCloudProcessing(Node):
         mask = (points[:, 2] >= 0.1) & (points[:, 2] <= 5.0)
         points = points[mask]
         colors = colors[mask]
+        if points.shape[0] == 0:
+            return
 
-        # Downsample the merged point cloud (VoxelGrid filter)
-        filtered_points, filtered_colors  = self.voxel_grid_filter(
-            filtered_points, filtered_colors, self.leaf_size_)
+        # Downsample the point cloud (VoxelGrid filter)
+        filtered_points, filtered_colors = self.voxel_grid_filter(
+            points, colors, self.leaf_size_)
 
-        # Convert the merged cloud back to a ROS PointCloud2 message
+        # Convert the filtered cloud back to a ROS PointCloud2 message
         filtered_msg = self.to_point_cloud2(
             filtered_points, filtered_colors, cloud_msg.header.frame_id)
         self.filtered_cloud_pub_.publish(filtered_msg)

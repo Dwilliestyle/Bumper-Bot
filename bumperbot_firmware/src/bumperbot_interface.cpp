@@ -107,6 +107,9 @@ CallbackReturn BumperbotInterface::on_activate(const rclcpp_lifecycle::State &)
     return CallbackReturn::FAILURE;
   }
 
+  // Start the odometry clock now, so the first time step is a normal size
+  last_run_ = rclcpp::Clock().now().seconds();
+
   RCLCPP_INFO(rclcpp::get_logger("BumperbotInterface"),
               "Hardware started, ready to take commands");
   return CallbackReturn::SUCCESS;
