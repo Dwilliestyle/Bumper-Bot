@@ -28,8 +28,8 @@ def generate_launch_description():
         description="Start the stereo camera"
     )
     use_ekf_arg = DeclareLaunchArgument(
-        "use_ekf", default_value="false",
-        description="Start the EKF and IMU republisher"
+        "use_ekf", default_value="true",
+        description="Start the EKF for local localization"
     )
 
     # True only when NEITHER kind of SLAM is running -> use the saved map + AMCL.
