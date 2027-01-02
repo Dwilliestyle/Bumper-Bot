@@ -10,6 +10,7 @@ from ament_index_python.packages import get_package_share_directory
 def generate_launch_description():
     use_slam = LaunchConfiguration("use_slam")
     use_visual_slam = LaunchConfiguration("use_visual_slam")
+    use_3d_map = LaunchConfiguration("use_3d_map")
 
     use_slam_arg = DeclareLaunchArgument(
         "use_slam",
@@ -26,6 +27,10 @@ def generate_launch_description():
     use_camera_arg = DeclareLaunchArgument(
         "use_camera", default_value="false",
         description="Start the stereo camera"
+    )
+    use_3d_map_arg = DeclareLaunchArgument(
+        "use_3d_map", default_value="false",
+        description="Build a 3D point cloud map (also starts the stereo camera)"
     )
     use_ekf_arg = DeclareLaunchArgument(
         "use_ekf", default_value="true",
@@ -49,6 +54,17 @@ def generate_launch_description():
         use_slam, "'.lower() != 'true'"
     ])
 
+    # The 3D map needs the camera, so it starts the camera by itself
+    start_camera = PythonExpression([
+        "'", LaunchConfiguration("use_camera"), "'.lower() == 'true' or '",
+        use_3d_map, "'.lower() == 'true'"
+    ])
+    # Stereo SLAM already rectifies the images and makes its own 3D map
+    start_3d_map = PythonExpression([
+        "'", use_3d_map, "'.lower() == 'true' and '",
+        use_visual_slam, "'.lower() != 'true'"
+    ])
+
     hardware_interface = IncludeLaunchDescription(
         os.path.join(
             get_package_share_directory("bumperbot_firmware"),
@@ -63,7 +79,27 @@ def generate_launch_description():
             "launch",
             "stereo_camera.launch.py"
         ),
-        condition=IfCondition(LaunchConfiguration("use_camera")),
+        condition=IfCondition(start_camera),
+    )
+
+    # Left + right images -> calibrated color point cloud on /camera/points
+    stereo_points = IncludeLaunchDescription(
+        os.path.join(
+            get_package_share_directory("bumperbot_vision"),
+            "launch",
+            "stereo_vision.launch.py"
+        ),
+        condition=IfCondition(start_3d_map),
+    )
+
+    # Stitches the point clouds together into /merged_cloud
+    depth_reconstruction = Node(
+        package="bumperbot_mapping",
+        executable="depth_reconstruction.py",
+        name="depth_reconstruction",
+        output="screen",
+        remappings=[("point_cloud", "/camera/points")],
+        condition=IfCondition(start_3d_map),
     )
 
     laser_driver = Node(
@@ -167,9 +203,12 @@ def generate_launch_description():
         use_slam_arg,
         use_visual_slam_arg,
         use_camera_arg,
+        use_3d_map_arg,
         use_ekf_arg,
         hardware_interface,
         stereo_camera,
+        stereo_points,
+        depth_reconstruction,
         laser_driver,
         controller,
         odom_link,
